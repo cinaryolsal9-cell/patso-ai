@@ -85,12 +85,34 @@ export function loadThreads(): ConversationThread[] {
   }
 }
 
+const ACTIVE_THREADS_KEY = 'zeka_atolyesi_active_threads_v1';
+
+export function loadActiveThreadMap(): Record<string, string | null> {
+  try {
+    const raw = localStorage.getItem(ACTIVE_THREADS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string | null>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveActiveThreadMap(map: Record<string, string | null>): void {
+  try {
+    localStorage.setItem(ACTIVE_THREADS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota issues quietly
+  }
+}
+
 export function saveThreads(threads: ConversationThread[]): void {
   try {
-    // Strip large image previewUrl data strings before persisting long histories if needed
-    const trimmed = threads.slice(0, 60).map((t) => ({
+    const sorted = [...threads].sort((a, b) => b.updatedAt - a.updatedAt);
+    // Strip large image previewUrl data strings before persisting long histories
+    const trimmed = sorted.slice(0, 100).map((t) => ({
       ...t,
-      messages: t.messages.slice(-60).map((m) => ({
+      messages: t.messages.slice(-100).map((m) => ({
         ...m,
         attachments: m.attachments?.map((att) => ({
           name: att.name,

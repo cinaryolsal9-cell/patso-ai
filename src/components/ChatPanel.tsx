@@ -9,6 +9,7 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  Link2,
   Paperclip,
   RotateCcw,
   SendHorizontal,
@@ -32,6 +33,7 @@ interface ChatPanelProps {
   assistant: AssistantConfig;
   messages: ChatMessage[];
   ragChunks: RagChunk[];
+  threadId?: string | null;
   onMessagesChange: (updater: (prev: ChatMessage[]) => ChatMessage[]) => void;
   onClearChat: () => void;
   onOpenRag?: () => void;
@@ -66,6 +68,7 @@ export function ChatPanel({
   assistant,
   messages,
   ragChunks,
+  threadId = null,
   onMessagesChange,
   onClearChat,
   onOpenRag,
@@ -79,6 +82,18 @@ export function ChatPanel({
   const [isStreaming, setIsStreaming] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const handleCopyThreadLink = () => {
+    if (!threadId) return;
+    const url = `${window.location.origin}/c/${encodeURIComponent(threadId)}`;
+    void navigator.clipboard?.writeText(url).then(() => {
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    }).catch(() => {
+      // Ignore clipboard failures quietly
+    });
+  };
   const [expandedRagIds, setExpandedRagIds] = useState<Record<string, boolean>>({});
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -417,6 +432,26 @@ export function ChatPanel({
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {threadId && messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleCopyThreadLink}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-zinc-300 bg-[#18181C] border border-[#27272A] hover:text-white hover:bg-[#222228] hover:border-[#3F3F46] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              title="Bu sohbetin benzersiz bağlantısını kopyala"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline text-emerald-300">Kopyalandı</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-3.5 w-3.5 text-zinc-400" />
+                  <span className="hidden sm:inline">Bağlantı</span>
+                </>
+              )}
+            </button>
+          )}
           {onOpenRag && (
             <button
               type="button"
@@ -433,10 +468,10 @@ export function ChatPanel({
               onClick={onClearChat}
               disabled={isStreaming}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white hover:bg-[#222228] rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap shrink-0"
-              title="Sohbeti temizle"
+              title="Mevcut sohbeti kaydedip yeni sohbet başlat"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Temizle
+              Yeni Sohbet
             </button>
           )}
         </div>

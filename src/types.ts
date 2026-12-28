@@ -122,7 +122,9 @@ export interface ConversationThread {
   id: string;
   assistantId: string;
   title: string;
+  customTitle?: boolean;
   messages: ChatMessage[];
+  createdAt?: number;
   updatedAt: number;
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Menu, Plus, Search, Trash2, X } from 'lucide-react';
+import { Clock, History, Menu, Plus, Search, Trash2, X } from 'lucide-react';
 import type {
   AppView,
   AssistantConfig,
@@ -14,10 +14,12 @@ import { buildRagDocumentRecord, fetchEmbeddings, splitTextIntoChunks } from './
 import {
   deleteAllRagForAssistant,
   deleteRagDocument,
+  loadActiveThreadMap,
   loadAssistants,
   loadRagChunksForDocs,
   loadRagDocuments,
   loadThreads,
+  saveActiveThreadMap,
   saveAssistants,
   saveRagDocumentWithChunks,
   saveThreads,
@@ -31,6 +33,7 @@ import {
 } from './lib/usage';
 import { Avatar } from './components/Avatar';
 import { ChatPanel } from './components/ChatPanel';
+import { ChatHistoryPanel } from './components/ChatHistoryPanel';
 import { PersonalityEditor } from './components/PersonalityEditor';
 import { KnowledgeRagPanel } from './components/KnowledgeRagPanel';
 import { TemplatesView } from './components/TemplatesView';
@@ -38,6 +41,54 @@ import { ExportView } from './components/ExportView';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function makeChatId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+interface ParsedRoute {
+  view: AppView;
+  threadId: string | null;
+}
+
+function parseRoute(pathname: string): ParsedRoute {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  const chatMatch = clean.match(/^\/(?:c|chat)\/([^/]+)$/);
+  if (chatMatch) {
+    try {
+      return { view: 'chat', threadId: decodeURIComponent(chatMatch[1]) };
+    } catch {
+      return { view: 'chat', threadId: chatMatch[1] };
+    }
+  }
+  if (clean === '/studio') return { view: 'studio', threadId: null };
+  if (clean === '/rag') return { view: 'rag', threadId: null };
+  if (clean === '/templates') return { view: 'templates', threadId: null };
+  if (clean === '/export') return { view: 'export', threadId: null };
+  return { view: 'chat', threadId: null };
+}
+
+function getChatPath(threadId: string | null): string {
+  return threadId ? `/c/${encodeURIComponent(threadId)}` : '/';
+}
+
+function getViewPath(view: AppView, threadId: string | null): string {
+  if (view === 'chat') return getChatPath(threadId);
+  return `/${view}`;
+}
+
+function navigateTo(path: string, replace = false): void {
+  if (typeof window === 'undefined') return;
+  if (window.location.pathname === path) return;
+  if (replace) {
+    window.history.replaceState(null, '', path);
+  } else {
+    window.history.pushState(null, '', path);
+  }
 }
 
 const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
@@ -49,11 +100,59 @@ const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
 ];
 
 export default function App() {
-  const [assistants, setAssistants] = useState<AssistantConfig[]>(() => loadAssistants());
-  const [activeId, setActiveId] = useState<string>(() => loadAssistants()[0]?.id || 'universal-default');
-  const [threads, setThreads] = useState<ConversationThread[]>(() => loadThreads());
-  const [view, setView] = useState<AppView>('studio');
+  const [initialData] = useState(() => {
+    const loadedAssistants = loadAssistants();
+    const loadedThreads = loadThreads();
+    const savedActiveMap = loadActiveThreadMap();
+    const route = parseRoute(typeof window !== 'undefined' ? window.location.pathname : '/');
+    const fallbackAssistantId = loadedAssistants[0]?.id || 'universal-default';
+
+    let startAssistantId = fallbackAssistantId;
+    let startView: AppView = route.view;
+    let startActiveMap: Record<string, string | null> = { ...savedActiveMap };
+    let missingThreadBanner: string | null = null;
+
+    if (route.threadId) {
+      const matched = loadedThreads.find((t) => t.id === route.threadId);
+      if (matched) {
+        const assistantExists = loadedAssistants.some((a) => a.id === matched.assistantId);
+        startAssistantId = assistantExists ? matched.assistantId : fallbackAssistantId;
+        startActiveMap[startAssistantId] = matched.id;
+        startView = 'chat';
+        if (typeof window !== 'undefined' && window.location.pathname.startsWith('/chat/')) {
+          navigateTo(getChatPath(matched.id), true);
+        }
+      } else {
+        startActiveMap[startAssistantId] = null;
+        startView = 'chat';
+        missingThreadBanner =
+          'Bu sohbet bağlantısı bu tarayıcıda bulunamadı. Sohbetler yerel hafızada saklanır; dilerseniz yeni bir sohbet başlatabilirsiniz.';
+      }
+    } else if (route.view === 'chat') {
+      // Home page "/" always opens directly into a fresh new chat
+      startActiveMap[startAssistantId] = null;
+    }
+
+    return {
+      loadedAssistants,
+      loadedThreads,
+      startAssistantId,
+      startView,
+      startActiveMap,
+      missingThreadBanner,
+    };
+  });
+
+  const [assistants, setAssistants] = useState<AssistantConfig[]>(initialData.loadedAssistants);
+  const [activeId, setActiveId] = useState<string>(initialData.startAssistantId);
+  const [threads, setThreads] = useState<ConversationThread[]>(initialData.loadedThreads);
+  const [activeThreadByAssistant, setActiveThreadByAssistant] = useState<Record<string, string | null>>(
+    initialData.startActiveMap
+  );
+  const [view, setView] = useState<AppView>(initialData.startView);
+  const [routeNotice, setRouteNotice] = useState<string | null>(initialData.missingThreadBanner);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   // RAG state scoped to the active assistant (persisted in IndexedDB)
@@ -79,13 +178,16 @@ export default function App() {
   }, [markActivity]);
 
   useEffect(() => {
-    if (!sidebarOpen) return;
+    if (!sidebarOpen && !historyDrawerOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSidebarOpen(false);
+      if (e.key === 'Escape') {
+        setSidebarOpen(false);
+        setHistoryDrawerOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sidebarOpen]);
+  }, [sidebarOpen, historyDrawerOpen]);
 
   useEffect(() => {
     const TICK_SECONDS = 5;
@@ -122,6 +224,10 @@ export default function App() {
     saveThreads(threads);
   }, [threads]);
 
+  useEffect(() => {
+    saveActiveThreadMap(activeThreadByAssistant);
+  }, [activeThreadByAssistant]);
+
   // Load RAG documents & chunks from IndexedDB whenever active assistant changes
   const refreshRagForAssistant = useCallback(async (assistantId: string) => {
     const docs = await loadRagDocuments(assistantId);
@@ -136,9 +242,71 @@ export default function App() {
     }
   }, [activeAssistant?.id, refreshRagForAssistant]);
 
-  const activeThread = useMemo(() => {
-    return threads.find((t) => t.assistantId === activeAssistant.id);
+  const assistantThreads = useMemo(() => {
+    return threads
+      .filter((t) => t.assistantId === activeAssistant.id)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
   }, [threads, activeAssistant.id]);
+
+  // Explicitly null means "new unsaved draft"; undefined opens a fresh chat cleanly
+  const storedSelection = activeThreadByAssistant[activeAssistant.id];
+  const activeThread = useMemo(() => {
+    if (typeof storedSelection !== 'string') return undefined;
+    return assistantThreads.find((t) => t.id === storedSelection);
+  }, [assistantThreads, storedSelection]);
+
+  const activeThreadId = activeThread?.id ?? null;
+  const activeThreadIdRef = useRef<string | null>(activeThreadId);
+  useEffect(() => {
+    activeThreadIdRef.current = activeThreadId;
+  }, [activeThreadId, activeAssistant.id]);
+
+  // Keep refs updated so browser Back/Forward (popstate) always reads fresh assistants/threads
+  const threadsRef = useRef(threads);
+  const assistantsRef = useRef(assistants);
+  const activeIdRef = useRef(activeId);
+  useEffect(() => {
+    threadsRef.current = threads;
+  }, [threads]);
+  useEffect(() => {
+    assistantsRef.current = assistants;
+  }, [assistants]);
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const route = parseRoute(window.location.pathname);
+      setRouteNotice(null);
+      if (route.threadId) {
+        const matched = threadsRef.current.find((t) => t.id === route.threadId);
+        if (matched) {
+          const assistantExists = assistantsRef.current.some((a) => a.id === matched.assistantId);
+          const nextAssistantId = assistantExists ? matched.assistantId : activeIdRef.current;
+          setActiveId(nextAssistantId);
+          activeThreadIdRef.current = matched.id;
+          setActiveThreadByAssistant((prev) => ({ ...prev, [nextAssistantId]: matched.id }));
+          setView('chat');
+        } else {
+          activeThreadIdRef.current = null;
+          setActiveThreadByAssistant((prev) => ({ ...prev, [activeIdRef.current]: null }));
+          setView('chat');
+          setRouteNotice(
+            'Bu sohbet bağlantısı bu tarayıcıda bulunamadı. Sohbetler yerel hafızada saklanır; dilerseniz yeni bir sohbet başlatabilirsiniz.'
+          );
+        }
+      } else if (route.view === 'chat') {
+        activeThreadIdRef.current = null;
+        setActiveThreadByAssistant((prev) => ({ ...prev, [activeIdRef.current]: null }));
+        setView('chat');
+      } else {
+        setView(route.view);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const activeMessages = activeThread?.messages ?? [];
 
@@ -151,29 +319,93 @@ export default function App() {
   };
 
   const handleMessagesChange = (updater: (prev: ChatMessage[]) => ChatMessage[]) => {
-    const targetId = activeAssistant.id;
+    const targetAssistantId = activeAssistant.id;
+    let targetThreadId = activeThreadIdRef.current;
+
+    if (!targetThreadId) {
+      targetThreadId = makeChatId();
+      activeThreadIdRef.current = targetThreadId;
+      const createdId = targetThreadId;
+      setRouteNotice(null);
+      setActiveThreadByAssistant((prev) => ({ ...prev, [targetAssistantId]: createdId }));
+      if (view === 'chat') {
+        navigateTo(getChatPath(createdId), true);
+      }
+    }
+
+    const ensuredThreadId = targetThreadId;
     setThreads((prev) => {
-      const existing = prev.find((t) => t.assistantId === targetId);
+      const existing = prev.find((t) => t.id === ensuredThreadId);
       const nextMessages = updater(existing?.messages ?? []);
+      if (nextMessages.length === 0) {
+        return prev.filter((t) => t.id !== ensuredThreadId);
+      }
       const firstUser = nextMessages.find((m) => m.role === 'user');
-      const title = firstUser ? firstUser.text.slice(0, 48) : 'Yeni Sohbet';
+      const autoTitle = firstUser ? firstUser.text.trim().slice(0, 56) || 'Yeni Sohbet' : 'Yeni Sohbet';
+      const now = Date.now();
       const updatedThread: ConversationThread = {
-        id: existing?.id ?? makeId('thread'),
-        assistantId: targetId,
-        title,
+        id: ensuredThreadId,
+        assistantId: targetAssistantId,
+        title: existing?.customTitle ? existing.title : autoTitle,
+        customTitle: existing?.customTitle,
         messages: nextMessages,
-        updatedAt: Date.now(),
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
       };
       if (existing) {
-        return prev.map((t) => (t.id === existing.id ? updatedThread : t));
+        return prev.map((t) => (t.id === ensuredThreadId ? updatedThread : t));
       }
       return [updatedThread, ...prev];
     });
   };
 
+  const handleSwitchView = (nextView: AppView) => {
+    setRouteNotice(null);
+    setView(nextView);
+    navigateTo(getViewPath(nextView, activeThreadIdRef.current));
+  };
+
+  const handleNewChat = () => {
+    setRouteNotice(null);
+    activeThreadIdRef.current = null;
+    setActiveThreadByAssistant((prev) => ({ ...prev, [activeAssistant.id]: null }));
+    setHistoryDrawerOpen(false);
+    setView('chat');
+    navigateTo('/');
+  };
+
+  const handleSelectThread = (threadId: string) => {
+    setRouteNotice(null);
+    activeThreadIdRef.current = threadId;
+    setActiveThreadByAssistant((prev) => ({ ...prev, [activeAssistant.id]: threadId }));
+    setHistoryDrawerOpen(false);
+    setView('chat');
+    navigateTo(getChatPath(threadId));
+  };
+
+  const handleRenameThread = (threadId: string, newTitle: string) => {
+    const cleaned = newTitle.trim();
+    if (!cleaned) return;
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId ? { ...t, title: cleaned, customTitle: true } : t
+      )
+    );
+  };
+
+  const handleDeleteThread = (threadId: string) => {
+    setThreads((prev) => prev.filter((t) => t.id !== threadId));
+    if (activeThreadIdRef.current === threadId) {
+      activeThreadIdRef.current = null;
+      setActiveThreadByAssistant((prev) => ({ ...prev, [activeAssistant.id]: null }));
+      if (view === 'chat') {
+        navigateTo('/', true);
+      }
+    }
+  };
+
   const handleClearChat = () => {
-    const targetId = activeAssistant.id;
-    setThreads((prev) => prev.filter((t) => t.assistantId !== targetId));
+    handleNewChat();
   };
 
   const handleAddDocument = useCallback(
@@ -300,6 +532,7 @@ export default function App() {
     setAssistants((prev) => [newAssistant, ...prev]);
     setActiveId(newAssistant.id);
     setView('studio');
+    navigateTo('/studio');
     setSidebarOpen(false);
   };
 
@@ -307,6 +540,11 @@ export default function App() {
     if (assistants.length <= 1) return;
     await deleteAllRagForAssistant(id);
     setThreads((prev) => prev.filter((t) => t.assistantId !== id));
+    setActiveThreadByAssistant((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     setAssistants((prev) => {
       const next = prev.filter((a) => a.id !== id);
       if (activeId === id && next[0]) {
@@ -325,9 +563,11 @@ export default function App() {
       createdAt: now,
       updatedAt: now,
     };
+    const nextView: AppView = template.starterDocs?.length ? 'rag' : 'studio';
     setAssistants((prev) => [created, ...prev]);
     setActiveId(newId);
-    setView(template.starterDocs?.length ? 'rag' : 'studio');
+    setView(nextView);
+    navigateTo(getViewPath(nextView, null));
 
     if (template.starterDocs && template.starterDocs.length > 0) {
       for (const sd of template.starterDocs) {
@@ -420,6 +660,11 @@ export default function App() {
                 onClick={() => {
                   setActiveId(item.id);
                   setSidebarOpen(false);
+                  if (view === 'chat') {
+                    const nextThreadId = activeThreadByAssistant[item.id] ?? null;
+                    activeThreadIdRef.current = nextThreadId;
+                    navigateTo(getChatPath(nextThreadId));
+                  }
                 }}
                 className="flex flex-1 items-center gap-2.5 text-left min-w-0"
               >
@@ -505,15 +750,24 @@ export default function App() {
             <Menu className="h-4 w-4" />
           </button>
           <a
-            href="#studio"
+            href="/"
             onClick={(e) => {
               e.preventDefault();
-              setView('studio');
+              handleNewChat();
             }}
             className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
           >
             Zekâ Atölyesi
           </a>
+          <button
+            type="button"
+            onClick={() => setHistoryDrawerOpen((open) => !open)}
+            className="inline-flex lg:hidden items-center gap-1.5 rounded-lg border border-[#27272A] bg-[#18181C] px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#3F3F46] hover:bg-[#222228] hover:text-white transition-colors whitespace-nowrap shrink-0"
+            aria-label="Sohbet geçmişini aç"
+          >
+            <History className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Geçmiş</span>
+          </button>
         </div>
 
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-400 overflow-x-auto">
@@ -523,7 +777,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setView(item.id)}
+                onClick={() => handleSwitchView(item.id)}
                 className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                   active
                     ? 'border-[#3B82F6] text-white'
@@ -556,7 +810,7 @@ export default function App() {
             <button
               key={item.id}
               type="button"
-              onClick={() => setView(item.id)}
+              onClick={() => handleSwitchView(item.id)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
                 active ? 'bg-white text-[#09090B]' : 'text-zinc-400 hover:bg-[#222228] hover:text-white'
               }`}
@@ -569,7 +823,43 @@ export default function App() {
 
       {/* Main Workspace Area */}
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
-        {/* Collapsible Left Drawer (opened via 3-line menu button) */}
+        {/* Fixed Left Chat History Panel on Desktop */}
+        <aside className="hidden lg:block w-[260px] shrink-0 h-full">
+          <ChatHistoryPanel
+            assistantName={activeAssistant.name}
+            threads={assistantThreads}
+            activeThreadId={activeThreadId}
+            onSelectThread={handleSelectThread}
+            onNewChat={handleNewChat}
+            onRenameThread={handleRenameThread}
+            onDeleteThread={handleDeleteThread}
+          />
+        </aside>
+
+        {/* Mobile Chat History Drawer */}
+        {historyDrawerOpen && (
+          <div className="fixed inset-0 z-40 flex lg:hidden">
+            <div
+              className="fixed inset-0 bg-black/65 backdrop-blur-[1px]"
+              onClick={() => setHistoryDrawerOpen(false)}
+              aria-hidden="true"
+            />
+            <aside className="relative z-50 w-[280px] max-w-[85vw] h-full shadow-2xl">
+              <ChatHistoryPanel
+                assistantName={activeAssistant.name}
+                threads={assistantThreads}
+                activeThreadId={activeThreadId}
+                onSelectThread={handleSelectThread}
+                onNewChat={handleNewChat}
+                onRenameThread={handleRenameThread}
+                onDeleteThread={handleDeleteThread}
+                onCloseMobile={() => setHistoryDrawerOpen(false)}
+              />
+            </aside>
+          </div>
+        )}
+
+        {/* Collapsible Assistants & Usage Drawer (opened via 3-line menu button) */}
         {sidebarOpen && (
           <div className="fixed inset-0 z-40 flex">
             <div
@@ -585,6 +875,23 @@ export default function App() {
 
         {/* Viewport Content */}
         <main className="flex-1 min-w-0 min-h-0 overflow-y-auto thin-scroll p-4 lg:p-6">
+          {routeNotice && (
+            <div className="mx-auto mb-4 flex max-w-4xl items-center justify-between gap-3 rounded-lg border border-amber-700/70 bg-amber-950/60 px-4 py-2.5 text-xs text-amber-100">
+              <span>{routeNotice}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setRouteNotice(null);
+                  navigateTo('/', true);
+                }}
+                className="shrink-0 rounded p-1 text-amber-200 hover:bg-amber-900/50 hover:text-white"
+                aria-label="Uyarıyı kapat"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {view === 'studio' && (
             <div className="grid h-full min-h-[640px] grid-cols-1 gap-5 xl:grid-cols-12 items-stretch">
               <div className="xl:col-span-6 min-h-0 flex flex-col">
@@ -611,9 +918,10 @@ export default function App() {
                   assistant={activeAssistant}
                   messages={activeMessages}
                   ragChunks={ragChunks}
+                  threadId={activeThreadId}
                   onMessagesChange={handleMessagesChange}
                   onClearChat={handleClearChat}
-                  onOpenRag={() => setView('rag')}
+                  onOpenRag={() => handleSwitchView('rag')}
                   onActivity={markActivity}
                   usageBlocked={usage.isExhausted}
                   usageBlockedMessage={usageBlockedMessage}
@@ -629,9 +937,10 @@ export default function App() {
                 assistant={activeAssistant}
                 messages={activeMessages}
                 ragChunks={ragChunks}
+                threadId={activeThreadId}
                 onMessagesChange={handleMessagesChange}
                 onClearChat={handleClearChat}
-                onOpenRag={() => setView('rag')}
+                onOpenRag={() => handleSwitchView('rag')}
                 onActivity={markActivity}
                 usageBlocked={usage.isExhausted}
                 usageBlockedMessage={usageBlockedMessage}
