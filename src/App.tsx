@@ -79,6 +79,15 @@ export default function App() {
   }, [markActivity]);
 
   useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarOpen]);
+
+  useEffect(() => {
     const TICK_SECONDS = 5;
     const timer = window.setInterval(() => {
       if (document.hidden) return;
@@ -373,12 +382,12 @@ export default function App() {
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[#111114] border-r border-[#27272A]">
       <div className="p-4 border-b border-[#27272A]">
-        <div className="flex items-center justify-between mb-3 lg:hidden">
+        <div className="flex items-center justify-between mb-3">
           <span className="text-sm font-semibold text-white">Asistanlarım</span>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="p-1 text-zinc-400 hover:text-white"
+            className="rounded-md p-1 text-zinc-400 hover:bg-[#222228] hover:text-white transition-colors"
             aria-label="Menüyü kapat"
           >
             <X className="h-4 w-4" />
@@ -487,11 +496,13 @@ export default function App() {
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
-            onClick={() => setSidebarOpen(true)}
-            className="lg:hidden p-1.5 -ml-1.5 text-zinc-300 hover:text-white"
-            aria-label="Asistan listesini aç"
+            onClick={() => setSidebarOpen((open) => !open)}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#27272A] bg-[#18181C] text-zinc-200 hover:border-[#3F3F46] hover:bg-[#222228] hover:text-white transition-colors"
+            aria-label={sidebarOpen ? 'Menüyü kapat' : 'Asistanlar ve süre menüsünü aç'}
+            aria-expanded={sidebarOpen}
+            title="Asistanlar ve ücretsiz süre"
           >
-            <Menu className="h-5 w-5" />
+            <Menu className="h-4 w-4" />
           </button>
           <a
             href="#studio"
@@ -558,18 +569,15 @@ export default function App() {
 
       {/* Main Workspace Area */}
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
-        {/* Desktop Sidebar */}
-        <aside className="hidden lg:block w-[260px] shrink-0 h-full">{sidebarContent}</aside>
-
-        {/* Mobile Sidebar Drawer */}
+        {/* Collapsible Left Drawer (opened via 3-line menu button) */}
         {sidebarOpen && (
-          <div className="fixed inset-0 z-40 flex lg:hidden">
+          <div className="fixed inset-0 z-40 flex">
             <div
-              className="fixed inset-0 bg-black/60"
+              className="fixed inset-0 bg-black/65 backdrop-blur-[1px]"
               onClick={() => setSidebarOpen(false)}
               aria-hidden="true"
             />
-            <aside className="relative z-50 w-[270px] max-w-[82vw] h-full shadow-xl">
+            <aside className="relative z-50 w-[280px] max-w-[85vw] h-full shadow-2xl">
               {sidebarContent}
             </aside>
           </div>
