@@ -1,0 +1,6 @@
+{
+  "name": "Zekâ Atölyesi",
+  "description": "Kendi yapay zeka asistanlarını oluştur, özel talimatlar ve bilgi notları ekle; web araması, görsel analiz, belge okuma ve araç desteğiyle her soruya anında yanıt al.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
