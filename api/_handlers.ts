@@ -790,6 +790,9 @@ export async function handleChatRequest(req: ApiRequest, res: ApiResponse): Prom
         )
       )) as unknown as AsyncIterable<Record<string, unknown>>;
 
+      const stepsByIndex = new Map<number, Record<string, unknown>>();
+      const argBuffers = new Map<number, string>();
+      const textBuffers = new Map<number, string>();
       const stoppedSteps: Array<Record<string, unknown>> = [];
       let completedSteps: Array<Record<string, unknown>> | null = null;
       let completedOutputText = '';
@@ -800,20 +803,85 @@ export async function handleChatRequest(req: ApiRequest, res: ApiResponse): Prom
         const eventType = String(event.event_type || '');
         if (eventType) seenEventTypes.add(eventType);
 
+        const stepIdx = typeof event.index === 'number' ? event.index : -1;
+
         if (eventType === 'error' || eventType === 'interaction.failed') {
           const errPayload = event.error ?? event.message ?? JSON.stringify(event);
           const errText = typeof errPayload === 'string' ? errPayload : JSON.stringify(errPayload);
           throw new Error(errText);
+        } else if (eventType === 'step.start') {
+          if (event.step && typeof event.step === 'object' && stepIdx >= 0) {
+            stepsByIndex.set(stepIdx, structuredClone(event.step as Record<string, unknown>));
+          }
         } else if (eventType === 'step.delta') {
           const delta = event.delta as Record<string, unknown> | undefined;
-          if (delta && typeof delta.text === 'string' && delta.text.length > 0) {
-            roundEmittedChars += delta.text.length;
-            totalEmittedChars += delta.text.length;
-            sendEvent({ type: 'delta', text: delta.text });
+          const activeStep = stepIdx >= 0 ? stepsByIndex.get(stepIdx) : undefined;
+
+          if (delta) {
+            if (delta.type === 'thought_signature' && typeof delta.signature === 'string') {
+              if (activeStep) {
+                activeStep.signature = delta.signature;
+              }
+            } else if (delta.type === 'arguments_delta' && typeof delta.arguments === 'string') {
+              if (stepIdx >= 0) {
+                argBuffers.set(stepIdx, (argBuffers.get(stepIdx) || '') + delta.arguments);
+              }
+            } else if (typeof delta.text === 'string' && delta.text.length > 0) {
+              const isThoughtStep = activeStep?.type === 'thought' || delta.type === 'thought_summary';
+              if (!isThoughtStep) {
+                roundEmittedChars += delta.text.length;
+                totalEmittedChars += delta.text.length;
+                sendEvent({ type: 'delta', text: delta.text });
+                if (stepIdx >= 0) {
+                  textBuffers.set(stepIdx, (textBuffers.get(stepIdx) || '') + delta.text);
+                }
+              }
+            } else if (delta.type === 'url_citation' && typeof delta.url === 'string' && delta.url.startsWith('http')) {
+              if (!allCitations.has(delta.url)) {
+                allCitations.set(delta.url, {
+                  url: delta.url,
+                  title: typeof delta.title === 'string' && delta.title.trim() ? delta.title.trim() : undefined,
+                });
+              }
+            }
+
+            if (Array.isArray(delta.annotations)) {
+              for (const ann of delta.annotations as Array<Record<string, unknown>>) {
+                if (ann?.type === 'url_citation' && typeof ann.url === 'string' && ann.url.startsWith('http')) {
+                  if (!allCitations.has(ann.url)) {
+                    allCitations.set(ann.url, {
+                      url: ann.url,
+                      title: typeof ann.title === 'string' && ann.title.trim() ? ann.title.trim() : undefined,
+                    });
+                  }
+                }
+              }
+            }
           }
         } else if (eventType === 'step.stop') {
           if (event.step && typeof event.step === 'object') {
-            stoppedSteps.push(event.step as Record<string, unknown>);
+            const stepObj = structuredClone(event.step as Record<string, unknown>);
+            stoppedSteps.push(stepObj);
+            if (stepIdx >= 0) {
+              stepsByIndex.set(stepIdx, stepObj);
+            }
+          }
+          if (stepIdx >= 0) {
+            const step = stepsByIndex.get(stepIdx);
+            if (step && step.type === 'function_call' && argBuffers.has(stepIdx)) {
+              const rawArgs = argBuffers.get(stepIdx) || '';
+              if (rawArgs.trim()) {
+                try {
+                  step.arguments = JSON.parse(rawArgs);
+                } catch {
+                  // Keep existing arguments object if streaming chunk could not be parsed
+                }
+              }
+            } else if (step && step.type === 'model_output' && textBuffers.has(stepIdx)) {
+              if (!Array.isArray(step.content) || step.content.length === 0) {
+                step.content = [{ type: 'text', text: textBuffers.get(stepIdx) || '' }];
+              }
+            }
           }
         } else if (eventType === 'interaction.completed') {
           const interaction = event.interaction as Record<string, unknown> | undefined;
@@ -828,7 +896,16 @@ export async function handleChatRequest(req: ApiRequest, res: ApiResponse): Prom
         }
       }
 
-      const turnSteps = completedSteps ?? stoppedSteps;
+      const assembledSteps = Array.from(stepsByIndex.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map((entry) => entry[1]);
+
+      const turnSteps =
+        completedSteps && completedSteps.length > 0
+          ? completedSteps
+          : assembledSteps.length > 0
+            ? assembledSteps
+            : stoppedSteps;
 
       if (roundEmittedChars === 0 && !clientClosed) {
         if (completedOutputText.trim()) {
