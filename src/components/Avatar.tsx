@@ -22,7 +22,7 @@ export function Avatar({ src, label, alt, size = 'md', className = '' }: AvatarP
     return (
       <div
         aria-label={alt}
-        className={`flex shrink-0 items-center justify-center bg-[#E2E8F0] font-semibold tracking-tight text-[#1E293B] select-none ${SIZE_CLASSES[size]} ${className}`}
+        className={`flex shrink-0 items-center justify-center bg-[#27272A] font-semibold tracking-tight text-[#FAFAFA] border border-[#3F3F46] select-none ${SIZE_CLASSES[size]} ${className}`}
       >
         {label.slice(0, 2).toUpperCase()}
       </div>
@@ -35,7 +35,7 @@ export function Avatar({ src, label, alt, size = 'md', className = '' }: AvatarP
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`shrink-0 object-cover bg-[#EEF1F5] border border-slate-200/80 ${SIZE_CLASSES[size]} ${className}`}
+      className={`shrink-0 object-cover bg-[#18181C] border border-[#27272A] ${SIZE_CLASSES[size]} ${className}`}
     />
   );
 }

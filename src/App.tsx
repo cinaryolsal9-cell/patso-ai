@@ -371,27 +371,27 @@ export default function App() {
   }, [assistants, searchQuery]);
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-white border-r border-slate-200">
-      <div className="p-4 border-b border-slate-200">
+    <div className="flex h-full flex-col bg-[#111114] border-r border-[#27272A]">
+      <div className="p-4 border-b border-[#27272A]">
         <div className="flex items-center justify-between mb-3 lg:hidden">
-          <span className="text-sm font-semibold text-slate-900">Asistanlarım</span>
+          <span className="text-sm font-semibold text-white">Asistanlarım</span>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="p-1 text-slate-500 hover:text-slate-900"
+            className="p-1 text-zinc-400 hover:text-white"
             aria-label="Menüyü kapat"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Asistan ara..."
-            className="w-full rounded-lg border border-slate-200 bg-[#F6F8FA] py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+            className="w-full rounded-lg border border-[#3F3F46] bg-[#18181C] py-2 pl-8 pr-3 text-xs text-white placeholder:text-zinc-400 focus:border-[#3B82F6] focus:bg-[#18181C] focus:outline-none"
           />
         </div>
       </div>
@@ -403,7 +403,7 @@ export default function App() {
             <div
               key={item.id}
               className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors ${
-                isActive ? 'bg-[#EEF2FF] text-slate-900' : 'text-slate-700 hover:bg-slate-100/80'
+                isActive ? 'bg-[#172554]/60 text-white' : 'text-zinc-300 hover:bg-[#1E1E24]'
               }`}
             >
               <button
@@ -418,12 +418,12 @@ export default function App() {
                 <div className="min-w-0">
                   <span
                     className={`block text-xs truncate ${
-                      isActive ? 'font-semibold text-[#1E3A8A]' : 'font-medium text-slate-900'
+                      isActive ? 'font-semibold text-blue-200' : 'font-medium text-zinc-100'
                     }`}
                   >
                     {item.name}
                   </span>
-                  <span className="block text-[11px] text-slate-500 truncate">
+                  <span className="block text-[11px] text-zinc-400 truncate">
                     {item.personality.archetype || item.tagline}
                   </span>
                 </div>
@@ -432,7 +432,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void handleDeleteAssistant(item.id)}
-                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-slate-400 hover:text-red-600 rounded transition-opacity shrink-0"
+                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-zinc-400 hover:text-red-400 rounded transition-opacity shrink-0"
                   title="Asistanı sil"
                   aria-label={`${item.name} asistanını sil`}
                 >
@@ -444,36 +444,36 @@ export default function App() {
         })}
 
         {filteredAssistants.length === 0 && (
-          <p className="px-3 py-6 text-center text-xs text-slate-400">Eşleşen asistan bulunamadı.</p>
+          <p className="px-3 py-6 text-center text-xs text-zinc-400">Eşleşen asistan bulunamadı.</p>
         )}
       </div>
 
-      <div className="p-3.5 border-t border-slate-200 space-y-2.5 bg-[#F8FAFC]">
+      <div className="p-3.5 border-t border-[#27272A] space-y-2.5 bg-[#0D0D10]">
         <div>
           <div className="flex items-center justify-between text-[11px] mb-1.5">
-            <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-              <Clock className="h-3 w-3 text-slate-400" />
+            <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
+              <Clock className="h-3 w-3 text-zinc-400" />
               Ücretsiz süre (24 saat)
             </span>
-            <span className="font-mono tabular-nums text-slate-900 font-medium">
+            <span className="font-mono tabular-nums text-white font-medium">
               {formatDurationTr(usage.remainingSeconds)}
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#27272A]">
             <div
               className={`h-full transition-all duration-300 ${
-                usage.isExhausted ? 'bg-amber-600' : 'bg-[#1D4ED8]'
+                usage.isExhausted ? 'bg-amber-500' : 'bg-[#3B82F6]'
               }`}
               style={{ width: `${Math.max(2, 100 - usage.percentUsed)}%` }}
             />
           </div>
-          <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
+          <p className="mt-1 text-[11px] text-zinc-400 tabular-nums">
             {usage.isExhausted
               ? `Yenileme: ${formatResetCountdownTr(usage.nextResetMs)} sonra`
               : `Toplam hak: 3 saat · Aktif kullanımda sayılır`}
           </p>
         </div>
-        <div className="pt-2 border-t border-slate-200/80 text-[11px] text-slate-500 tabular-nums">
+        <div className="pt-2 border-t border-[#27272A] text-[11px] text-zinc-400 tabular-nums">
           {assistants.length} kayıtlı asistan · Yerel hafızada
         </div>
       </div>
@@ -481,14 +481,14 @@ export default function App() {
   );
 
   return (
-    <div className="flex h-screen flex-col bg-[#F6F8FA] text-slate-900 overflow-hidden">
+    <div className="flex h-screen flex-col bg-[#09090B] text-[#FAFAFA] overflow-hidden">
       {/* Top Bar Contract: Zone 1 Brand | Zone 2 5 Nav Links | Zone 3 1 Primary CTA */}
-      <header className="flex h-16 shrink-0 items-center justify-between gap-8 border-b border-slate-200 bg-white px-5 lg:px-6 z-20">
+      <header className="flex h-16 shrink-0 items-center justify-between gap-8 border-b border-[#27272A] bg-[#111114] px-5 lg:px-6 z-20">
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
-            className="lg:hidden p-1.5 -ml-1.5 text-slate-600 hover:text-slate-900"
+            className="lg:hidden p-1.5 -ml-1.5 text-zinc-300 hover:text-white"
             aria-label="Asistan listesini aç"
           >
             <Menu className="h-5 w-5" />
@@ -499,13 +499,13 @@ export default function App() {
               e.preventDefault();
               setView('studio');
             }}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
           >
             Zekâ Atölyesi
           </a>
         </div>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 overflow-x-auto">
+        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-400 overflow-x-auto">
           {NAV_ITEMS.map((item) => {
             const active = view === item.id;
             return (
@@ -515,8 +515,8 @@ export default function App() {
                 onClick={() => setView(item.id)}
                 className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'border-[#1D4ED8] text-slate-900'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                    ? 'border-[#3B82F6] text-white'
+                    : 'border-transparent text-zinc-400 hover:text-white'
                 }`}
               >
                 {item.label}
@@ -529,7 +529,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleCreateNewAssistant}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-medium text-white hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
             Yeni Asistan
@@ -538,7 +538,7 @@ export default function App() {
       </header>
 
       {/* Mobile View Switcher */}
-      <div className="flex md:hidden items-center gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 shrink-0">
+      <div className="flex md:hidden items-center gap-1 overflow-x-auto border-b border-[#27272A] bg-[#111114] px-3 py-2 shrink-0">
         {NAV_ITEMS.map((item) => {
           const active = view === item.id;
           return (
@@ -547,7 +547,7 @@ export default function App() {
               type="button"
               onClick={() => setView(item.id)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
-                active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                active ? 'bg-white text-[#09090B]' : 'text-zinc-400 hover:bg-[#222228] hover:text-white'
               }`}
             >
               {item.label}
@@ -565,7 +565,7 @@ export default function App() {
         {sidebarOpen && (
           <div className="fixed inset-0 z-40 flex lg:hidden">
             <div
-              className="fixed inset-0 bg-slate-900/30"
+              className="fixed inset-0 bg-black/60"
               onClick={() => setSidebarOpen(false)}
               aria-hidden="true"
             />

@@ -215,7 +215,6 @@ export function ChatPanel({
     abortRef.current = controller;
 
     try {
-      // Real client-side hybrid RAG retrieval before sending turn to Gemini
       let retrievedChunks: RetrievedChunk[] = [];
       if (assistant.ragSettings.enabled && ragChunks.length > 0 && textToSend) {
         const ragRes = await retrieveRelevantChunks(textToSend, ragChunks, assistant.ragSettings);
@@ -387,9 +386,9 @@ export function ChatPanel({
   ].filter(Boolean) as string[];
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white border border-slate-200 rounded-xl overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col bg-[#111114] border border-[#27272A] rounded-xl overflow-hidden">
       {/* Chat Header */}
-      <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-slate-200 bg-white shrink-0">
+      <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-[#27272A] bg-[#111114] shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <Avatar
             src={assistant.avatarUrl}
@@ -398,8 +397,8 @@ export function ChatPanel({
             size="md"
           />
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-slate-900 truncate">{assistant.name}</h3>
-            <p className="text-xs text-slate-500 truncate">
+            <h3 className="text-sm font-semibold text-white truncate">{assistant.name}</h3>
+            <p className="text-xs text-zinc-400 truncate">
               {activeCapabilities.length > 0
                 ? activeCapabilities.join(' · ')
                 : assistant.personality.archetype || 'Kişisel Asistan'}
@@ -411,9 +410,9 @@ export function ChatPanel({
             <button
               type="button"
               onClick={onOpenRag}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-100 bg-[#18181C] border border-[#27272A] hover:bg-[#222228] hover:border-[#3F3F46] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
-              <BookOpen className="h-3.5 w-3.5" />
+              <BookOpen className="h-3.5 w-3.5 text-zinc-300" />
               Bilgi Tabanı
             </button>
           )}
@@ -422,7 +421,7 @@ export function ChatPanel({
               type="button"
               onClick={onClearChat}
               disabled={isStreaming}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white hover:bg-[#222228] rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap shrink-0"
               title="Sohbeti temizle"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -435,7 +434,7 @@ export function ChatPanel({
       {/* Message List */}
       <div
         ref={scrollRef}
-        className={`flex-1 min-h-0 overflow-y-auto thin-scroll px-5 py-6 ${compact ? 'space-y-5' : 'space-y-6'}`}
+        className={`flex-1 min-h-0 overflow-y-auto thin-scroll px-5 py-6 bg-[#0D0D10] ${compact ? 'space-y-5' : 'space-y-6'}`}
       >
         {messages.length === 0 ? (
           <div className="mx-auto flex max-w-xl flex-col items-start justify-center py-4">
@@ -447,13 +446,13 @@ export function ChatPanel({
                 size="lg"
               />
               <div>
-                <h4 className="text-base font-semibold text-slate-900">{assistant.name}</h4>
-                <p className="text-xs text-slate-500">
+                <h4 className="text-base font-semibold text-white">{assistant.name}</h4>
+                <p className="text-xs text-zinc-400">
                   {assistant.personality.archetype || 'Kişisel Yapay Zeka'}
                 </p>
               </div>
             </div>
-            <div className="prose-chat mb-6 text-slate-700">
+            <div className="prose-chat mb-6">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
                 {assistant.greeting || 'Merhaba! Sana nasıl yardımcı olabilirim?'}
               </ReactMarkdown>
@@ -461,7 +460,7 @@ export function ChatPanel({
 
             {assistant.starterPrompts.filter(Boolean).length > 0 && (
               <div className="w-full">
-                <p className="mb-2.5 text-xs font-medium text-slate-500">Hemen deneyebileceğin sorular</p>
+                <p className="mb-2.5 text-xs font-medium text-zinc-400">Hemen deneyebileceğin sorular</p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {assistant.starterPrompts
                     .filter((s) => s.trim().length > 0)
@@ -471,7 +470,7 @@ export function ChatPanel({
                         key={idx}
                         type="button"
                         onClick={() => void sendMessage(prompt)}
-                        className="text-left px-3.5 py-2.5 text-xs leading-relaxed text-slate-700 bg-[#F6F8FA] hover:bg-slate-100 border border-slate-200/90 rounded-lg transition-colors"
+                        className="text-left px-3.5 py-2.5 text-xs leading-relaxed text-zinc-200 bg-[#18181C] hover:bg-[#222228] border border-[#27272A] hover:border-[#3F3F46] rounded-lg transition-colors"
                       >
                         {prompt}
                       </button>
@@ -489,7 +488,7 @@ export function ChatPanel({
               <div key={msg.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[88%] ${compact ? 'md:max-w-[86%]' : 'md:max-w-[78%]'}`}>
                   {isUser ? (
-                    <div className="bg-[#0F172A] text-white px-4 py-3 rounded-xl text-sm leading-relaxed">
+                    <div className="bg-[#2563EB] text-white px-4 py-3 rounded-xl text-sm leading-relaxed">
                       {msg.attachments && msg.attachments.length > 0 && (
                         <div className="mb-2.5 flex flex-wrap gap-2">
                           {msg.attachments.map((att, idx) =>
@@ -498,12 +497,12 @@ export function ChatPanel({
                                 key={idx}
                                 src={att.previewUrl}
                                 alt={att.name}
-                                className="h-20 w-20 rounded-md object-cover border border-white/20"
+                                className="h-20 w-20 rounded-md object-cover border border-white/25"
                               />
                             ) : (
                               <span
                                 key={idx}
-                                className="inline-flex items-center gap-1.5 text-xs text-slate-200 bg-white/10 px-2.5 py-1 rounded-md"
+                                className="inline-flex items-center gap-1.5 text-xs text-white bg-black/20 px-2.5 py-1 rounded-md"
                               >
                                 <FileText className="h-3.5 w-3.5" />
                                 {att.name}
@@ -518,13 +517,13 @@ export function ChatPanel({
                     <div
                       className={`px-4 py-3.5 rounded-xl border ${
                         msg.error
-                          ? 'bg-red-50/70 border-red-200 text-red-900'
-                          : 'bg-[#F8FAFC] border-slate-200/90 text-slate-900'
+                          ? 'bg-red-950/60 border-red-800/80 text-red-100'
+                          : 'bg-[#18181C] border-[#27272A] text-zinc-100'
                       }`}
                     >
                       {msg.toolsUsed && msg.toolsUsed.length > 0 && (
-                        <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 border-b border-slate-200/80 pb-2">
-                          <Wrench className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                        <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400 border-b border-[#27272A] pb-2">
+                          <Wrench className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
                           {msg.toolsUsed.map((tool, idx) => (
                             <span key={idx} className="tabular-nums">
                               {tool.summary}
@@ -534,7 +533,7 @@ export function ChatPanel({
                       )}
 
                       {msg.text ? (
-                        <div className="prose-chat break-words">
+                        <div className={`prose-chat break-words ${msg.error ? '!text-red-100' : ''}`}>
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             components={{
@@ -549,18 +548,18 @@ export function ChatPanel({
                           </ReactMarkdown>
                         </div>
                       ) : (
-                        <p className="text-sm text-slate-500">Yanıt hazırlanıyor...</p>
+                        <p className="text-sm text-zinc-400">Yanıt hazırlanıyor...</p>
                       )}
 
                       {/* Retrieved RAG Knowledge Chunks Disclosure */}
                       {msg.retrievedChunks && msg.retrievedChunks.length > 0 && (
-                        <div className="mt-3 pt-2.5 border-t border-slate-200/80">
+                        <div className="mt-3 pt-2.5 border-t border-[#27272A]">
                           <button
                             type="button"
                             onClick={() =>
                               setExpandedRagIds((prev) => ({ ...prev, [msg.id]: !prev[msg.id] }))
                             }
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1D4ED8] hover:text-[#1E40AF] transition-colors"
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-400 hover:text-blue-300 transition-colors"
                           >
                             <BookOpen className="h-3.5 w-3.5" />
                             <span className="tabular-nums">
@@ -578,17 +577,17 @@ export function ChatPanel({
                               {msg.retrievedChunks.map((chunk, i) => (
                                 <div
                                   key={chunk.chunkId}
-                                  className="p-2.5 bg-white border border-slate-200 rounded-lg text-xs"
+                                  className="p-2.5 bg-[#09090B] border border-[#27272A] rounded-lg text-xs"
                                 >
-                                  <div className="flex items-center justify-between gap-2 mb-1 text-slate-500">
-                                    <span className="font-medium text-slate-800">
+                                  <div className="flex items-center justify-between gap-2 mb-1 text-zinc-400">
+                                    <span className="font-medium text-zinc-100">
                                       Kaynak {i + 1}: {chunk.docTitle} · Bölüm {chunk.index + 1}
                                     </span>
-                                    <span className="font-mono tabular-nums text-[11px] text-slate-600">
+                                    <span className="font-mono tabular-nums text-[11px] text-zinc-300">
                                       %{Math.round(chunk.score * 100)} eşleşme
                                     </span>
                                   </div>
-                                  <p className="text-slate-600 leading-relaxed whitespace-pre-wrap line-clamp-4">
+                                  <p className="text-zinc-300 leading-relaxed whitespace-pre-wrap line-clamp-4">
                                     {chunk.text}
                                   </p>
                                 </div>
@@ -600,8 +599,8 @@ export function ChatPanel({
 
                       {/* Web Grounding Citations */}
                       {msg.citations && msg.citations.length > 0 && (
-                        <div className="mt-3 pt-2.5 border-t border-slate-200/80">
-                          <p className="text-[11px] font-medium text-slate-500 mb-1.5">Web kaynakları</p>
+                        <div className="mt-3 pt-2.5 border-t border-[#27272A]">
+                          <p className="text-[11px] font-medium text-zinc-400 mb-1.5">Web kaynakları</p>
                           <div className="flex flex-wrap gap-x-4 gap-y-1.5">
                             {msg.citations.slice(0, 6).map((source, idx) => {
                               let hostname = source.url;
@@ -616,7 +615,7 @@ export function ChatPanel({
                                   href={source.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-xs text-[#1D4ED8] hover:underline"
+                                  className="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 hover:underline"
                                 >
                                   <ExternalLink className="h-3 w-3 shrink-0" />
                                   <span className="truncate max-w-[200px]">
@@ -633,7 +632,7 @@ export function ChatPanel({
 
                   {/* Message Meta Footer */}
                   <div
-                    className={`mt-1.5 flex items-center gap-2.5 text-[11px] text-slate-400 tabular-nums ${
+                    className={`mt-1.5 flex items-center gap-2.5 text-[11px] text-zinc-400 tabular-nums ${
                       isUser ? 'justify-end' : 'justify-start'
                     }`}
                   >
@@ -642,7 +641,7 @@ export function ChatPanel({
                       <button
                         type="button"
                         onClick={() => void handleCopy(msg.id, msg.text)}
-                        className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 transition-colors"
+                        className="inline-flex items-center gap-1 text-zinc-400 hover:text-white transition-colors"
                       >
                         {copiedId === msg.id ? (
                           <>
@@ -666,9 +665,9 @@ export function ChatPanel({
       </div>
 
       {/* Composer */}
-      <div className="border-t border-slate-200 bg-white px-4 py-3 shrink-0">
+      <div className="border-t border-[#27272A] bg-[#111114] px-4 py-3 shrink-0">
         {attachError && (
-          <p className="mb-2 text-xs text-red-700" role="alert">
+          <p className="mb-2 text-xs text-red-300" role="alert">
             {attachError}
           </p>
         )}
@@ -678,18 +677,18 @@ export function ChatPanel({
             {attachments.map((att) => (
               <div
                 key={att.id}
-                className="flex items-center gap-2 px-2.5 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-700"
+                className="flex items-center gap-2 px-2.5 py-1.5 bg-[#18181C] border border-[#27272A] rounded-lg text-xs text-zinc-100"
               >
                 {att.kind === 'image' && att.previewUrl ? (
                   <img src={att.previewUrl} alt={att.name} className="h-5 w-5 rounded object-cover" />
                 ) : (
-                  <FileText className="h-3.5 w-3.5 text-slate-500" />
+                  <FileText className="h-3.5 w-3.5 text-zinc-400" />
                 )}
                 <span className="max-w-[140px] truncate">{att.name}</span>
                 <button
                   type="button"
                   onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== att.id))}
-                  className="text-slate-400 hover:text-slate-800"
+                  className="text-zinc-400 hover:text-white"
                   aria-label="Ekli dosyayı kaldır"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -702,7 +701,7 @@ export function ChatPanel({
         {usageBlocked && usageBlockedMessage && (
           <div
             role="status"
-            className="mb-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            className="mb-2.5 rounded-lg border border-amber-700/80 bg-amber-950/60 px-3 py-2 text-xs text-amber-100"
           >
             {usageBlockedMessage}
           </div>
@@ -721,7 +720,7 @@ export function ChatPanel({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isStreaming || usageBlocked}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors disabled:opacity-40"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#3F3F46] bg-[#18181C] text-zinc-200 hover:bg-[#222228] hover:text-white transition-colors disabled:opacity-40"
             title="Görsel, PDF veya metin dosyası ekle"
             aria-label="Dosya ekle"
           >
@@ -740,14 +739,14 @@ export function ChatPanel({
                 ? '24 saat içindeki 3 saatlik ücretsiz kullanım süren doldu.'
                 : `${assistant.name} ile konuş veya bir soru sor...`
             }
-            className="max-h-32 min-h-[40px] flex-1 resize-none rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/20 disabled:opacity-60"
+            className="max-h-32 min-h-[40px] flex-1 resize-none rounded-lg border border-[#3F3F46] bg-[#18181C] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-400 focus:border-[#3B82F6] focus:bg-[#1E1E24] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/30 disabled:opacity-60"
           />
 
           {isStreaming ? (
             <button
               type="button"
               onClick={stopStreaming}
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-medium text-white hover:bg-slate-800 transition-colors whitespace-nowrap"
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-white px-4 text-xs font-semibold text-[#09090B] hover:bg-zinc-200 transition-colors whitespace-nowrap"
             >
               <Square className="h-3.5 w-3.5 fill-current" />
               Durdur
@@ -757,14 +756,14 @@ export function ChatPanel({
               type="button"
               onClick={() => void sendMessage()}
               disabled={usageBlocked || (!input.trim() && attachments.length === 0)}
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 text-xs font-medium text-white hover:bg-[#1E40AF] transition-colors disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap"
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors disabled:bg-[#27272A] disabled:text-zinc-500 whitespace-nowrap"
             >
               <SendHorizontal className="h-3.5 w-3.5" />
               Gönder
             </button>
           )}
         </div>
-        <p className="mt-2 text-[11px] text-slate-400">
+        <p className="mt-2 text-[11px] text-zinc-400">
           Enter ile gönder · Shift + Enter ile yeni satır · Görsel, PDF, kod veya metin ekleyebilirsin
         </p>
       </div>
