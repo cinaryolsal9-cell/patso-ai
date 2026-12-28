@@ -126,22 +126,75 @@ const PROACTIVITY_INSTRUCTIONS: Record<string, string> = {
   suggest_next_steps: 'Yanıtın sonunda kullanıcının hemen uygulayabileceği somut bir sonraki adım öner.',
 };
 
-/** Safe recursive-descent math expression evaluator (no eval / new Function). */
-function safeEvaluateMath(rawExpr: string): number {
-  const expr = rawExpr
+/** Normalize decimal commas between digits while preserving function argument commas. */
+function normalizeMathInput(rawExpr: string): string {
+  const cleaned = rawExpr
     .replace(/×/g, '*')
     .replace(/÷/g, '/')
     .replace(/−/g, '-')
-    .replace(/,/g, '.')
+    .replace(/\u2013/g, '-')
+    .replace(/\*\*/g, '^')
+    .replace(/π/g, 'pi')
     .replace(/\s+/g, '');
 
-  if (!expr || expr.length > 240) {
+  // Convert standalone decimal commas ONLY when not inside a function call argument list
+  let out = '';
+  const fnDepthStack: boolean[] = [];
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (ch === '(') {
+      let j = i - 1;
+      while (j >= 0 && /[a-zA-Z0-9_]/.test(cleaned[j])) j--;
+      const tokenStart = cleaned[j + 1] ?? '';
+      fnDepthStack.push(/[a-zA-Z]/.test(tokenStart));
+      out += ch;
+    } else if (ch === ')') {
+      fnDepthStack.pop();
+      out += ch;
+    } else if (ch === ',') {
+      const inFnCall = fnDepthStack.some(Boolean);
+      const prev = cleaned[i - 1] ?? '';
+      const next = cleaned[i + 1] ?? '';
+      if (!inFnCall && /[0-9]/.test(prev) && /[0-9]/.test(next)) {
+        out += '.';
+      } else {
+        out += ',';
+      }
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function gcdPair(a: number, b: number): number {
+  let x = Math.abs(Math.round(a));
+  let y = Math.abs(Math.round(b));
+  while (y !== 0) {
+    const t = y;
+    y = x % y;
+    x = t;
+  }
+  return x;
+}
+
+/** Safe recursive-descent math expression evaluator (no eval / new Function). */
+function safeEvaluateMath(rawExpr: string): number {
+  const expr = normalizeMathInput(rawExpr);
+
+  if (!expr || expr.length > 320) {
     throw new Error('İfade boş veya çok uzun.');
   }
 
   let pos = 0;
   const peek = () => expr[pos] ?? '';
+  const peekAt = (offset: number) => expr[pos + offset] ?? '';
   const consume = () => expr[pos++] ?? '';
+
+  function startsImplicitMul(): boolean {
+    const ch = peek();
+    return ch === '(' || /[a-zA-Z]/.test(ch);
+  }
 
   function parseExpression(): number {
     let left = parseTerm();
@@ -154,32 +207,39 @@ function safeEvaluateMath(rawExpr: string): number {
   }
 
   function parseTerm(): number {
-    let left = parsePower();
-    while (peek() === '*' || peek() === '/' || peek() === '%') {
-      const op = consume();
-      const right = parsePower();
-      if (op === '*') left *= right;
-      else if (op === '/') {
-        if (right === 0) throw new Error('Sıfıra bölme hatası.');
-        left /= right;
+    let left = parseUnary();
+    while (true) {
+      const ch = peek();
+      if (ch === '*' || ch === '/') {
+        consume();
+        const right = parseUnary();
+        if (ch === '*') left *= right;
+        else {
+          if (right === 0) throw new Error('Sıfıra bölme hatası.');
+          left /= right;
+        }
+      } else if (ch === '%') {
+        // Modulo only when followed by another operand; postfix % is handled in parsePostfix
+        const next = peekAt(1);
+        if (next && (/[0-9.(a-zA-Z+-]/.test(next))) {
+          consume();
+          const right = parseUnary();
+          if (right === 0) throw new Error('Sıfıra göre mod alınamaz.');
+          left %= right;
+        } else {
+          break;
+        }
+      } else if (startsImplicitMul()) {
+        const right = parseUnary();
+        left *= right;
       } else {
-        if (right === 0) throw new Error('Sıfıra göre mod alınamaz.');
-        left %= right;
+        break;
       }
     }
     return left;
   }
 
-  function parsePower(): number {
-    const base = parseUnary();
-    if (peek() === '^') {
-      consume();
-      const exp = parsePower();
-      return Math.pow(base, exp);
-    }
-    return base;
-  }
-
+  // Standard precedence: -2^2 === -(2^2) === -4, while 2^-3 === 2^(-3) === 0.125
   function parseUnary(): number {
     if (peek() === '+') {
       consume();
@@ -189,7 +249,60 @@ function safeEvaluateMath(rawExpr: string): number {
       consume();
       return -parseUnary();
     }
-    return parsePrimary();
+    return parsePower();
+  }
+
+  function parsePower(): number {
+    const base = parsePostfix();
+    if (peek() === '^') {
+      consume();
+      const exp = parseUnary();
+      return Math.pow(base, exp);
+    }
+    return base;
+  }
+
+  function parsePostfix(): number {
+    let value = parsePrimary();
+    while (true) {
+      const ch = peek();
+      if (ch === '!') {
+        consume();
+        if (value < 0 || !Number.isInteger(value) || value > 170) {
+          throw new Error('Faktöriyel yalnızca 0 ile 170 arasındaki tam sayılar için tanımlıdır.');
+        }
+        let fact = 1;
+        for (let i = 2; i <= value; i++) fact *= i;
+        value = fact;
+      } else if (ch === '%') {
+        const next = peekAt(1);
+        // Treat % as /100 when it's not a binary modulo followed by an operand
+        if (!next || next === ')' || next === ',' || next === '+' || next === '-' || next === '*' || next === '/' || next === '^') {
+          consume();
+          value /= 100;
+        } else {
+          break;
+        }
+      } else {
+        break;
+      }
+    }
+    return value;
+  }
+
+  function parseArgList(fnName: string): number[] {
+    const args: number[] = [];
+    if (peek() === ')') {
+      consume();
+      return args;
+    }
+    args.push(parseExpression());
+    while (peek() === ',') {
+      consume();
+      args.push(parseExpression());
+    }
+    if (consume() !== ')') throw new Error(`${fnName} için kapanmamış parantez.`);
+    return args;
   }
 
   function parsePrimary(): number {
@@ -201,38 +314,70 @@ function safeEvaluateMath(rawExpr: string): number {
     }
 
     const identStart = pos;
-    while (/[a-zA-Z]/.test(peek())) consume();
+    while (/[a-zA-Z0-9_]/.test(peek()) && (pos > identStart || /[a-zA-Z]/.test(peek()))) {
+      consume();
+    }
     if (pos > identStart) {
       const ident = expr.slice(identStart, pos).toLowerCase();
       if (ident === 'pi') return Math.PI;
       if (ident === 'e') return Math.E;
       if (consume() !== '(') throw new Error(`Bilinmeyen tanımlayıcı: ${ident}`);
-      const arg = parseExpression();
-      if (consume() !== ')') throw new Error(`${ident} için kapanmamış parantez.`);
+      const args = parseArgList(ident);
+      if (args.length === 0) throw new Error(`${ident} en az bir argüman gerektirir.`);
+      const a = args[0];
       switch (ident) {
         case 'sqrt':
-          if (arg < 0) throw new Error('Negatif sayının karekökü alınamaz.');
-          return Math.sqrt(arg);
+          if (a < 0) throw new Error('Negatif sayının karekökü alınamaz.');
+          return Math.sqrt(a);
+        case 'cbrt':
+          return Math.cbrt(a);
         case 'abs':
-          return Math.abs(arg);
+          return Math.abs(a);
         case 'sin':
-          return Math.sin(arg);
+          return Math.sin(a);
         case 'cos':
-          return Math.cos(arg);
+          return Math.cos(a);
         case 'tan':
-          return Math.tan(arg);
+          return Math.tan(a);
         case 'log':
-          if (arg <= 0) throw new Error('Logaritma girdisi pozitif olmalıdır.');
-          return Math.log10(arg);
+          if (a <= 0) throw new Error('Logaritma girdisi pozitif olmalıdır.');
+          return Math.log10(a);
+        case 'log2':
+          if (a <= 0) throw new Error('Log2 girdisi pozitif olmalıdır.');
+          return Math.log2(a);
         case 'ln':
-          if (arg <= 0) throw new Error('Doğal logaritma girdisi pozitif olmalıdır.');
-          return Math.log(arg);
-        case 'round':
-          return Math.round(arg);
+          if (a <= 0) throw new Error('Doğal logaritma girdisi pozitif olmalıdır.');
+          return Math.log(a);
+        case 'exp':
+          return Math.exp(a);
+        case 'round': {
+          if (args.length >= 2) {
+            const factor = Math.pow(10, Math.round(args[1]));
+            return Math.round(a * factor) / factor;
+          }
+          return Math.round(a);
+        }
         case 'floor':
-          return Math.floor(arg);
+          return Math.floor(a);
         case 'ceil':
-          return Math.ceil(arg);
+          return Math.ceil(a);
+        case 'pow':
+          if (args.length < 2) throw new Error('pow(taban, üs) iki argüman gerektirir.');
+          return Math.pow(a, args[1]);
+        case 'mod':
+          if (args.length < 2 || args[1] === 0) throw new Error('mod(a, b) için b sıfır olamaz.');
+          return a % args[1];
+        case 'min':
+          return Math.min(...args);
+        case 'max':
+          return Math.max(...args);
+        case 'gcd':
+          return args.reduce((acc, n) => gcdPair(acc, n));
+        case 'lcm':
+          return args.reduce((acc, n) => {
+            const g = gcdPair(acc, n);
+            return g === 0 ? 0 : Math.abs(Math.round(acc) * Math.round(n)) / g;
+          });
         default:
           throw new Error(`Desteklenmeyen fonksiyon: ${ident}`);
       }
@@ -241,6 +386,12 @@ function safeEvaluateMath(rawExpr: string): number {
     const numStart = pos;
     while (/[0-9.]/.test(peek())) consume();
     if (pos === numStart) throw new Error(`Beklenmeyen karakter: "${peek()}"`);
+    // Support scientific notation (e.g. 1e6, 2.5e-3)
+    if ((peek() === 'e' || peek() === 'E') && (/[0-9]/.test(peekAt(1)) || ((peekAt(1) === '+' || peekAt(1) === '-') && /[0-9]/.test(peekAt(2))))) {
+      consume();
+      if (peek() === '+' || peek() === '-') consume();
+      while (/[0-9]/.test(peek())) consume();
+    }
     const value = Number(expr.slice(numStart, pos));
     if (!Number.isFinite(value)) throw new Error('Geçersiz sayı değeri.');
     return value;
@@ -358,7 +509,11 @@ function buildSystemInstruction(
   parts.push(`Üslup ve yanıt uzunluğu:\n- ${toneText}\n- ${lengthText}`);
 
   parts.push(
-    'Kullanıcı başka bir dil istemedikçe Türkçe yanıt ver. Okunabilirliği artırmak için gerektiğinde Markdown başlıklar, listeler, tablolar ve kod blokları kullan.'
+    'Kullanıcı başka bir dil istemedikçe Türkçe yanıt ver. Okunabilirliği artırmak için gerektiğinde Markdown başlıklar, listeler, tablolar ve kod blokları kullan.\nMatematik ve sayı biçimlendirme kuralı: Para birimi (dolar vb.) belirtmediğin sürece asla "$" veya "$$" işareti kullanma. LaTeX matematik ayırıcılarını kesinlikle kullanma; sayıları ve matematiksel ifadeleri metin içinde $5$ veya $$x+1$$ gibi sarmak yerine düz sayı ve sade metin olarak yaz (ör. "5 sıfır", "12 × 12 = 144", "x² + 1").'
+  );
+
+  parts.push(
+    'Doğruluk ve öz-denetim kuralı:\n- Sohbet geçmişindeki önceki asistan yanıtlarında matematiksel veya sayısal bir hata varsa asla tekrarlama; gerekirse hesap aracını yeniden çağır.\n- Sayısal sonuçları, yüzdeleri, birimleri, işaretleri (+/-), basamak ve sıfır sayılarını ile işlem önceliğini yanıtı göndermeden önce bağımsız olarak kontrol et.\n- Önceki bir yanıtta hata tespit edersen bunu savunmadan kısaca belirt ve doğrulanmış sonucu yaz.\n- Kesin olarak bilmediğin tarihleri, istatistikleri veya kaynakları uydurma; tahmin ile doğrulanmış bilgiyi açıkça ayır.'
   );
 
   const validChunks = retrievedChunks.filter((c) => typeof c?.text === 'string' && c.text.trim().length > 0);
@@ -412,13 +567,13 @@ function buildToolsList(config: IncomingAssistantConfig): Array<Record<string, u
         type: 'function',
         name: 'calculate_math',
         description:
-          'Bir matematiksel ifadeyi (+, -, *, /, ^, %, parantez, sqrt, abs, sin, cos, tan, log, ln, round, floor, ceil, pi, e) kesin olarak hesaplar.',
+          'Matematiksel ifadeleri (+, -, *, /, ^, %, ! faktöriyel, parantez, örtülü çarpım, sqrt, cbrt, abs, sin, cos, tan, log, log2, ln, exp, round(x,d), floor, ceil, pow(a,b), mod(a,b), min, max, gcd, lcm, pi, e) kesin olarak hesaplar. Tüm aritmetik, yüzde, birim hesabı ve sohbet geçmişindeki sayısal iddiaları doğrulamak için bu aracı kullan.',
         parameters: {
           type: 'object',
           properties: {
             expression: {
               type: 'string',
-              description: 'Hesaplanacak matematiksel ifade. Örnek: "(1250 * 1.2) + sqrt(144)"',
+              description: 'Hesaplanacak matematiksel ifade. Örnek: "(1250 * 1.2) + sqrt(144)", "5!", "200 * 15%", "round(10/3, 2)"',
             },
           },
           required: ['expression'],
@@ -455,7 +610,7 @@ function executeLocalFunction(
     const expression = String(args.expression || '').trim();
     try {
       const value = safeEvaluateMath(expression);
-      const rounded = Math.abs(value) < 1e12 ? Number(value.toPrecision(12)) : value;
+      const rounded = Math.abs(value) < 1e15 ? Number(value.toPrecision(14)) : value;
       return {
         result: { expression, value: rounded },
         summary: `Hesaplandı: ${expression} = ${rounded}`,
@@ -730,16 +885,26 @@ export async function handleChatRequest(req: ApiRequest, res: ApiResponse): Prom
       typeof body.timezone === 'string' && body.timezone.trim() ? body.timezone.trim() : 'Europe/Istanbul';
 
     const historyItems = Array.isArray(body.history) ? body.history.slice(-24) : [];
-    const conversationInput: Array<Record<string, unknown>> = [];
+    const normalizedHistory: IncomingHistoryItem[] = [];
 
     for (const item of historyItems) {
       if (!item || typeof item.text !== 'string' || !item.text.trim()) continue;
-      if (item.role === 'user') {
-        conversationInput.push({ type: 'user_input', content: [{ type: 'text', text: item.text }] });
+      const role = item.role === 'assistant' ? 'assistant' : 'user';
+      // Skip leading assistant messages so multi-turn context starts cleanly with user input
+      if (normalizedHistory.length === 0 && role === 'assistant') continue;
+      const prev = normalizedHistory[normalizedHistory.length - 1];
+      if (prev && prev.role === role) {
+        prev.text = `${prev.text}\n\n${item.text}`;
       } else {
-        conversationInput.push({ type: 'model_output', content: [{ type: 'text', text: item.text }] });
+        normalizedHistory.push({ role, text: item.text });
       }
     }
+
+    const conversationInput: Array<Record<string, unknown>> = normalizedHistory.map((item) =>
+      item.role === 'user'
+        ? { type: 'user_input', content: [{ type: 'text', text: item.text }] }
+        : { type: 'model_output', content: [{ type: 'text', text: item.text }] }
+    );
 
     const currentContent: Array<Record<string, unknown>> = [];
     for (const att of attachments) {
@@ -766,13 +931,14 @@ export async function handleChatRequest(req: ApiRequest, res: ApiResponse): Prom
 
     const ai = getAiClient();
     const allCitations = new Map<string, { url: string; title?: string }>();
-    const MAX_TOOL_ROUNDS = 3;
+    const MAX_TOOL_ROUNDS = 5;
     let totalEmittedChars = 0;
     const seenEventTypes = new Set<string>();
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       if (clientClosed) break;
 
+      const isFinalSynthesisRound = round === MAX_TOOL_ROUNDS - 1 && totalEmittedChars === 0 && round > 0;
       const requestParams: Record<string, unknown> = {
         model: MODEL_NAME,
         input: conversationInput,
@@ -780,7 +946,8 @@ export async function handleChatRequest(req: ApiRequest, res: ApiResponse): Prom
         stream: true,
         store: false,
       };
-      if (tools.length > 0) {
+      // On the last round, omit tools if we still haven't produced text so the model synthesizes an answer
+      if (tools.length > 0 && !isFinalSynthesisRound) {
         requestParams.tools = tools;
       }
 

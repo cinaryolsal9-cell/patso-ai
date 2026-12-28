@@ -279,7 +279,45 @@ export function ChatPanel({
       let accumulated = '';
       let collectedCitations: CitationSource[] = [];
       const collectedTools: ToolUsageRecord[] = [];
-      let streamError: string | null = null;
+      let streamError = '';
+
+      const processSseLine = (line: string) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) return;
+        const payloadStr = trimmed.slice(5).trim();
+        if (!payloadStr) return;
+
+        let payload: Record<string, unknown>;
+        try {
+          payload = JSON.parse(payloadStr) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+
+        if (payload.type === 'delta' && typeof payload.text === 'string') {
+          accumulated += payload.text;
+          const snapshot = accumulated;
+          onMessagesChange((prev) =>
+            prev.map((m) => (m.id === assistantMsgId ? { ...m, text: snapshot } : m))
+          );
+        } else if (payload.type === 'tool') {
+          collectedTools.push({
+            name: String(payload.name || 'tool'),
+            summary: String(payload.summary || 'Araç çalıştırıldı'),
+          });
+          const toolsSnap = [...collectedTools];
+          onMessagesChange((prev) =>
+            prev.map((m) => (m.id === assistantMsgId ? { ...m, toolsUsed: toolsSnap } : m))
+          );
+        } else if (payload.type === 'citations' && Array.isArray(payload.sources)) {
+          collectedCitations = payload.sources as CitationSource[];
+          onMessagesChange((prev) =>
+            prev.map((m) => (m.id === assistantMsgId ? { ...m, citations: collectedCitations } : m))
+          );
+        } else if (payload.type === 'error') {
+          streamError = String(payload.message || 'Yanıt alınırken bir hata oluştu.');
+        }
+      };
 
       while (true) {
         const { done, value } = await reader.read();
@@ -287,51 +325,24 @@ export function ChatPanel({
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
-
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith('data:')) continue;
-          const payloadStr = trimmed.slice(5).trim();
-          if (!payloadStr) continue;
+          processSseLine(line);
+        }
+      }
 
-          let payload: Record<string, unknown>;
-          try {
-            payload = JSON.parse(payloadStr) as Record<string, unknown>;
-          } catch {
-            continue;
-          }
-
-          if (payload.type === 'delta' && typeof payload.text === 'string') {
-            accumulated += payload.text;
-            const snapshot = accumulated;
-            onMessagesChange((prev) =>
-              prev.map((m) => (m.id === assistantMsgId ? { ...m, text: snapshot } : m))
-            );
-          } else if (payload.type === 'tool') {
-            collectedTools.push({
-              name: String(payload.name || 'tool'),
-              summary: String(payload.summary || 'Araç çalıştırıldı'),
-            });
-            const toolsSnap = [...collectedTools];
-            onMessagesChange((prev) =>
-              prev.map((m) => (m.id === assistantMsgId ? { ...m, toolsUsed: toolsSnap } : m))
-            );
-          } else if (payload.type === 'citations' && Array.isArray(payload.sources)) {
-            collectedCitations = payload.sources as CitationSource[];
-            onMessagesChange((prev) =>
-              prev.map((m) => (m.id === assistantMsgId ? { ...m, citations: collectedCitations } : m))
-            );
-          } else if (payload.type === 'error') {
-            streamError = String(payload.message || 'Yanıt alınırken bir hata oluştu.');
-          }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        for (const line of buffer.split('\n')) {
+          processSseLine(line);
         }
       }
 
       if (streamError) {
+        const errText = streamError;
         onMessagesChange((prev) =>
           prev.map((m) =>
             m.id === assistantMsgId
-              ? { ...m, text: accumulated ? `${accumulated}\n\n${streamError}` : streamError, error: true }
+              ? { ...m, text: accumulated ? `${accumulated}\n\n${errText}` : errText, error: true }
               : m
           )
         );
